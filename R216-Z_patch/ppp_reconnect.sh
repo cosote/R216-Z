@@ -68,14 +68,6 @@ DAILY_REBOOT_OFFSET=0 # Offset in Seconds for daily reboot, e.g. 3600 would rebo
 DAILY_REBOOT_AT=0 # EPOCH when to reboot
 LAUNCH_TIME=0 # Launch time of this script
 
-if [[ -f /etc/ppp_reconnect.conf ]]; then
-  # load additional options like daily reboot or reboot if ping fails on clients
-  source /etc/ppp_reconnect.conf
-  if [[ $DAILY_REBOOT -eq 1 ]]; then
-    printf "Daily reboot after %02d:%02d is enabled\n" $(($DAILY_REBOOT_OFFSET / 3600)) $((($DAILY_REBOOT_OFFSET % 3600) / 60))
-  fi
-fi
-
 queue_send_update() {
   SEND_UPDATES="$SEND_UPDATES|$1"
 }
@@ -106,6 +98,16 @@ check_network_status() {
 msg="$(date +%s): Running $0"
 echo $msg
 queue_send_update "$msg"
+
+if [[ -f /etc/ppp_reconnect.conf ]]; then
+  # load additional options like daily reboot or reboot if ping fails on clients
+  source /etc/ppp_reconnect.conf
+  if [[ $DAILY_REBOOT -eq 1 ]]; then
+    msg="$(printf "Daily reboot after %02d:%02d is enabled\n" $(($DAILY_REBOOT_OFFSET / 3600)) $((($DAILY_REBOOT_OFFSET % 3600) / 60)))"
+    echo $msg
+    queue_send_update "$msg"
+  fi
+fi
 
 while [ 1 ]
 do
