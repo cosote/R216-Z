@@ -9,6 +9,17 @@
 # Description:       Check connection and connects or reboots device. Uses busybox nc.
 ### END INIT INFO
 
+# can fix not also never connecting by switching cellular mode
+# get current mode: GET http://192.168.0.1/goform/goform_get_cmd_process?cmd=net_select&multi_data=1 RESPONSE {"net_select":"NETWORK_auto"} or Only_LTE, Only_WCDMA, Only_GSM
+# set cellular mode to 3g: POST http://192.168.0.1/goform/goform_set_cmd_process goformId=SET_BEARER_PREFERENCE&BearerPreference=Only_WCDMA RESPONSE {"result":"success"}
+# set cellular mode to auto (default): POST http://192.168.0.1/goform/goform_set_cmd_process goformId=SET_BEARER_PREFERENCE&BearerPreference=NETWORK_auto RESPONSE {"result":"success"}
+
+# can fix internet, when celular connected, but no data received from ISP
+# get dial type mode: GET http://192.168.0.1/goform/goform_get_cmd_process?cmd=pdp_type RESPONSE {"pdp_type":"IP"} or IPv4v6, 
+# set IPV4/IPV6: POST http://192.168.0.1/goform/goform_set_cmd_process goformId=SET_DIAL_IP_TYPE&ip_type=IP RESPONSE goformId=SET_DIAL_IP_TYPE&ip_type=IPv4v6
+
+# what is that? sh -c qmi_simple_ril_test modem_port=rmnet0 input=/usr/bin/commandpipe output=/usr/bin/outputpipe data=/usr/bin/datapipe
+
 # Author: 2020-05-02 cosote@gmail.com
 # Update: 2024-12-06 Added smart reboot on internet loss
 
@@ -52,6 +63,19 @@ H_HOST="Host: $HOST"
 H_REFERER="Referer: http://$HOST/home.htm"
 H_CONTENTTYPE="Content-Type: application/x-www-form-urlencoded"
 
+DAILY_REBOOT=0 # If 1, enable daily reboot
+DAILY_REBOOT_OFFSET=0 # Offset in Seconds for daily reboot, e.g. 3600 would reboot at 1:00am
+DAILY_REBOOT_AT=0 # EPOCH when to reboot
+LAUNCH_TIME=0 # Launch time of this script
+
+if [[ -f /etc/ppp_reconnect.conf ]]; then
+  # load additional options like daily reboot or reboot if ping fails on clients
+  source /etc/ppp_reconnect.conf
+  if [[ $DAILY_REBOOT -eq 1 ]]; then
+    printf "Daily reboot after %02d:%02d is enabled\n" $(($DAILY_REBOOT_OFFSET / 3600)) $((($DAILY_REBOOT_OFFSET % 3600) / 60))
+  fi
+fi
+
 queue_send_update() {
   SEND_UPDATES="$SEND_UPDATES|$1"
 }
@@ -89,6 +113,13 @@ do
 
   # Check if system was rebooted or resumed from sleep or every 2 Minutes, that connection is established
   NOW=$(date +%s)
+  if [[ $LAUNCH_TIME -eq 0 ]] && [[ $NOW -gt 1735689600 ]]; then
+    # wait for updated time to initialize LAUNCH_TIME
+    LAUNCH_TIME=$NOW
+    if [[ $DAILY_REBOOT -eq 1 ]]; then
+      DAILY_REBOOT_AT=$(($LAUNCH_TIME - ($LAUNCH_TIME % 86400) + $DAILY_REBOOT_OFFSET + ($LAUNCH_TIME % 86400 >= $DAILY_REBOOT_OFFSET ? 86400 : 0)))
+    fi
+  fi
   if [[ $(($NOW - $LAST_CYCLE)) -gt $RESUME_CHECK_SEC ]] || [[ $(($NOW - $LAST_CONNECT_CHECK)) -gt $CONNECT_CHECK_SEC ]]; then
     if [[ $(($NOW - $LAST_CYCLE)) -gt $RESUME_CHECK_SEC ]] && [[ $LAST_CYCLE -gt 0 ]]; then
       # device was resumed, adjust some variables for early notifications
@@ -106,7 +137,7 @@ do
       CONNECTED=0
       # Connect network
       BODY="goformId=CONNECT_NETWORK"
-      RESULT=$( echo -ne "POST /goform/goform_set_cmd_process HTTP/1.0\n$H_HOST\n$H_REFERER\n$H_CONTENTTYPE\nContent-Length: ${#BODY}\n\n${BODY}" | nc $HOST 80 | grep -o "{.*}" )
+      RESULT=$(echo -ne "POST /goform/goform_set_cmd_process HTTP/1.0\n$H_HOST\n$H_REFERER\n$H_CONTENTTYPE\nContent-Length: ${#BODY}\n\n${BODY}" | nc $HOST 80 | grep -o "{.*}")
       msg="$(date +%s): PPP status is $PPP_STATUS, reconnecting..."
       echo $msg
       queue_send_update "$msg"
@@ -164,7 +195,7 @@ do
       fi
       LAST_IP_ADDRESS=$MY_IP
     fi
-    if [[ $INTERNET_ERROR -ge $INTERNET_ERROR_REBOOT_AT ]]; then
+    if [[ $INTERNET_ERROR -ge $INTERNET_ERROR_REBOOT_AT ]] || ([[ $DAILY_REBOOT -eq 1 ]] && [[ $NOW -ge $DAILY_REBOOT_AT ]]); then
       # reboot system
       INTERNET_ERROR=0
       HAS_INTERNET=0
@@ -215,8 +246,8 @@ do
   if [[ $IPTABLES -lt 3 ]]; then
     IPTABLES=$(($IPTABLES + 1))
     if [[ $IPTABLES -ge 3 ]]; then
-      iptables -D INPUT -p tcp --dport 22 -j DROP
-      iptables -D INPUT -p udp --dport 22 -j DROP
+      iptables -D INPUT -p tcp --dport 22 -j DROP 2>/dev/null
+      iptables -D INPUT -p udp --dport 22 -j DROP 2>/dev/null
     fi
   fi
   

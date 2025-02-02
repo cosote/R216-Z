@@ -33,6 +33,9 @@ echo Logoff admin on R216-Z...
 echo.
 
 :device_connected
+echo.
+echo Fix route...
+route delete 0.0.0.0 192.168.0.1 2>nul
 if "%1" == "remove" goto remove
 
 echo.
@@ -76,7 +79,7 @@ echo.
 echo You can forward (and delete) incoming SMS to email.
 echo You need to configure the from-email, smtp details and to-email.
 choice /m "Do you want to deploy this feature"
-if errorlevel 2 goto :%reboot%
+if errorlevel 2 goto :daily_reboot
 set /p "subject_prefix=Email subject prefix (default R216-Z): "
 if [%subject_prefix%]==[] set subject_prefix=R216-Z
 set /p "email_from=Enter from-email: "
@@ -108,7 +111,18 @@ if not exist cacert.pem (
 %adb% push cacert.pem /etc/
 
 set reboot=reboot
-goto :reboot
+goto :daily_reboot
+
+:daily_reboot
+echo.
+echo Reboot R216-Z daily at midnight to improve longterm stability?
+choice /m "Enable daily reboot"
+if errorlevel 2 goto :%reboot%
+echo "Creating /etc/ppp_reconnect.conf..."
+%adb% shell "echo DAILY_REBOOT=1>/etc/ppp_reconnect.conf"
+
+set reboot=reboot
+goto :%reboot%
 
 :patch_end
 :reboot_done
@@ -137,6 +151,7 @@ echo Remove patch from R216-Z...
 %adb% shell if [ -f "/usr/ui/startdui.sh" ]; then rm /usr/ui/startdui.sh; fi
 %adb% shell if [ -d "/usr/ui/" ]; then rmdir /usr/ui/; fi
 %adb% shell if [ -f "/etc/ppp_reconnect.sh" ]; then rm /etc/ppp_reconnect.sh; fi
+%adb% shell if [ -f "/etc/ppp_reconnect.conf" ]; then rm /etc/ppp_reconnect.conf; fi
 %adb% shell if [ -f "/etc/sms_email_forward.sh" ]; then rm /etc/sms_email_forward.sh; fi
 %adb% shell if [ -f "/etc/sendmail.sh" ]; then rm /etc/sendmail.sh; fi
 %adb% shell if [ -f "/etc/sendmail.conf" ]; then rm /etc/sendmail.conf; fi
@@ -159,6 +174,4 @@ goto :%reboot%_done
 :END
 :remove_done
 echo.
-echo Fix route...
-route delete 0.0.0.0 192.168.0.1
 pause
