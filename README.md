@@ -7,7 +7,9 @@ I've updated the script to also reboot the device, if no internet connection is 
 I had another issue that internet after 2-3 days of constant use stopped working: mobile connect was established (LED on), WiFi also, IP all good, but internet was not accessible - only rebooting device fixed the issue...
 Thx to @1ras, I've also added the update of apn_list database with Telekom, Telefonica, o2 and 1&1. This should make the original re-connect script opsolete, you can choose.
 
-An SMS to email forwarding feature is now also available (tested just with Gmail).
+SMS to email forwarding feature is now also available (tested just with Gmail).
+
+Today, Oct. 26. 2026 I had a power loss and realized that the device didn't come back online. Problem was the battery... it was dead and had no charge, no capacity after many years being always on power supply. So, I've dismantled the thing, remove the battery, soldered a 1N4148 diode between USB 5V+ and the battery red cable (marked/black side of diode to the 5V+ USB power pin) and all is working again 😂.
 
 Donations are welcome :)<br>
 [![Donate](https://www.paypalobjects.com/en_US/i/btn/btn_donate_SM.gif)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=83VK6A6D3MCRS&source=url)
