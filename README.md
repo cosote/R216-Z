@@ -9,7 +9,7 @@ Thx to @1ras, I've also added the update of apn_list database with Telekom, Tele
 
 SMS to email forwarding feature is now also available (tested just with Gmail).
 
-Today, Oct. 26. 2026 I had a power loss and realized that the device didn't come back online. Problem was the battery... it was dead and had no charge, no capacity after many years being always on power supply. So, I've dismantled the thing, remove the battery, soldered a 1N4148 diode between USB 5V+ and the battery red cable (marked/black side of diode to the 5V+ USB power pin) and all is working again 😂. Ok, I've also shorted/soldered the power button, so when ever the device gets power, it always turns on 😊.
+Today, Oct. 26. 2026 I had a power loss and realized that the device didn't come back online. Problem was the battery... it was dead and had no charge, no capacity after many years being always on power supply. So, I've dismantled the thing, remove the battery, soldered a 1N4148 diode between USB 5V+ and the battery red cable (marked/black side of diode to the 5V+ USB power pin) and all is working again 😂. Ok, I've also shorted the power button with a peace of plastic, so when ever the device gets power, it always turns on 😊.
 
 Donations are welcome :)<br>
 [![Donate](https://www.paypalobjects.com/en_US/i/btn/btn_donate_SM.gif)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=83VK6A6D3MCRS&source=url)
