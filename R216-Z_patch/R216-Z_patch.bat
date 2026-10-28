@@ -79,7 +79,7 @@ echo.
 echo You can forward (and delete) incoming SMS to email.
 echo You need to configure the from-email, smtp details and to-email.
 choice /m "Do you want to deploy this feature"
-if errorlevel 2 goto :daily_reboot
+if errorlevel 2 goto :disable_battery_watchdog
 set /p "subject_prefix=Email subject prefix (default R216-Z): "
 if [%subject_prefix%]==[] set subject_prefix=R216-Z
 set /p "email_from=Enter from-email: "
@@ -110,6 +110,16 @@ if not exist cacert.pem (
 ) 
 %adb% push cacert.pem /etc/
 
+set reboot=reboot
+goto :disable_battery_watchdog
+
+:disable_battery_watchdog
+echo.
+echo Disable R216-Z battery watchdog rebooting device after 30 Minutes on issues?
+choice /m "Disable battery watchdog"
+if errorlevel 2 goto :%reboot%
+echo "Disabling process zte_topsw_temp_protect..."
+%adb% shell "sed -i 's/^zte_topsw_temp_protect &/#zte_topsw_temp_protect \&/' /etc/rcS-other"
 set reboot=reboot
 goto :daily_reboot
 
@@ -158,6 +168,7 @@ echo Remove patch from R216-Z...
 %adb% shell if [ -f "/etc/cacert.pem" ]; then rm /etc/cacert.pem; fi
 %adb% shell if [ -f "/etc/apn_list_update.sh" ]; then rm /etc/apn_list_update.sh; fi
 %adb% shell if [ -f "/usr/zte_web/web/auto_apn/auto_apn_backup.db" ]; then cp /usr/zte_web/web/auto_apn/auto_apn_backup.db /usr/zte_web/web/auto_apn/auto_apn.db;rm /usr/zte_web/web/auto_apn/auto_apn_backup.db; fi
+%adb% shell "sed -i 's/^#zte_topsw_temp_protect &/zte_topsw_temp_protect \&/' /etc/rcS-other"
 set reboot=remove
 goto :reboot
 

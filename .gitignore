@@ -1,1 +1,9 @@
 cookies.txt
+R216-Z_patch/device/
+R216-Z_patch/cacert.pem
+R216-Z_patch/MC888_patch.bat
+R216-Z_patch/*.db
+R216-Z_patch/*.conf
+R216-Z_patch/*.txt
+R216-Z_patch/*.zip
+R216-Z_patch/*.sed
