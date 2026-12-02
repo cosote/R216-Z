@@ -109,6 +109,9 @@ echo "$MESSAGES" | sed 's/},{/}\n{/g' | while IFS= read -r line; do
         echo $RESULT
       else
         echo "Error sending email!"
+        # tell ppp_reconnect.sh to wait before the next attempt (forwarding is retried later)
+        echo $(($(date +%s) + 300)) > /var/run/sendmail.failed
+        break
       fi
       echo "-------------------------"
     fi
