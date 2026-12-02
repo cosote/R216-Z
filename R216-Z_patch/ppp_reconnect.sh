@@ -197,7 +197,10 @@ do
       fi
       LAST_IP_ADDRESS=$MY_IP
     fi
-    if [[ $INTERNET_ERROR -ge $INTERNET_ERROR_REBOOT_AT ]] || ([[ $DAILY_REBOOT -eq 1 ]] && [[ $NOW -ge $DAILY_REBOOT_AT ]]); then
+    # Daily reboot only once LAUNCH_TIME is set, i.e. the clock is valid: before that DAILY_REBOOT_AT is 0
+    # and, as the device boots with a date in 1980/2012 until it gets the network time, the check below
+    # was always true and the device rebooted at the first internet check after every boot
+    if [[ $INTERNET_ERROR -ge $INTERNET_ERROR_REBOOT_AT ]] || ([[ $DAILY_REBOOT -eq 1 ]] && [[ $LAUNCH_TIME -gt 0 ]] && [[ $NOW -ge $DAILY_REBOOT_AT ]]); then
       # reboot system
       INTERNET_ERROR=0
       HAS_INTERNET=0
