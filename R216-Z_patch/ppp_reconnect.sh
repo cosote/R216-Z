@@ -56,6 +56,16 @@ LAST_IP_ADDRESS=
 INTERNET_ERROR=0
 RESUME_CHECK_SEC=$(($LOOP_SLEEP_SEC + 60))
 SEND_UPDATES=
+# Email retry backoff: after a failed send wait MAIL_RETRY_MIN_SEC, doubling up to MAIL_RETRY_MAX_SEC
+# (without it a failing SMTP server was retried every loop, i.e. every 5 seconds, burning mobile data)
+MAIL_RETRY_MIN_SEC=300
+MAIL_RETRY_MAX_SEC=3600
+MAIL_RETRY_SEC=0
+MAIL_NEXT_TRY=0
+# shared with sms_email_forward.sh: no SMS forwarding until the time stored here
+MAIL_FAIL_FILE=/var/run/sendmail.failed
+# keep at most this many queued messages while email is failing
+MAIL_QUEUE_MAX=20
 IPTABLES=0 # Enable local SSH at 3rd cycle, set to 3 to disable SSH enablement
 
 HOST="127.0.0.1"
@@ -70,6 +80,29 @@ LAUNCH_TIME=0 # Launch time of this script
 
 queue_send_update() {
   SEND_UPDATES="$SEND_UPDATES|$1"
+  # keep only the last MAIL_QUEUE_MAX messages
+  if [[ $(echo "$SEND_UPDATES" | tr -cd '|' | wc -c) -gt $MAIL_QUEUE_MAX ]]; then
+    SEND_UPDATES="|$(echo "$SEND_UPDATES" | tr '|' '\n' | grep -v '^$' | tail -n $MAIL_QUEUE_MAX | tr '\n' '|')"
+  fi
+}
+
+mail_failed() {
+  if [[ $MAIL_RETRY_SEC -eq 0 ]]; then MAIL_RETRY_SEC=$MAIL_RETRY_MIN_SEC; else MAIL_RETRY_SEC=$(($MAIL_RETRY_SEC * 2)); fi
+  [[ $MAIL_RETRY_SEC -gt $MAIL_RETRY_MAX_SEC ]] && MAIL_RETRY_SEC=$MAIL_RETRY_MAX_SEC
+  MAIL_NEXT_TRY=$(($(date +%s) + $MAIL_RETRY_SEC))
+  echo "$MAIL_NEXT_TRY" > "$MAIL_FAIL_FILE"
+  echo "$(date +%s): Sending email failed, next try in $MAIL_RETRY_SEC s"
+}
+
+mail_ok() {
+  MAIL_RETRY_SEC=0
+  MAIL_NEXT_TRY=0
+  rm -f "$MAIL_FAIL_FILE"
+}
+
+# true while a failed email (here or in sms_email_forward.sh) asks to wait
+mail_backoff() {
+  [[ -f "$MAIL_FAIL_FILE" ]] && [[ $(date +%s) -lt $(cat "$MAIL_FAIL_FILE" 2>/dev/null || echo 0) ]]
 }
 
 send_update() {
@@ -210,13 +243,21 @@ do
   
   NOW=$(date +%s)
   if [[ $HAS_INTERNET -eq 1 ]] && [[ $(($NOW - $LAST_SMS_CHECK)) -gt $SMS_CHECK_SEC ]] && [[ -f /etc/sms_email_forward.sh ]] && [[ -f /etc/sendmail.conf ]]; then
-    sh /etc/sms_email_forward.sh
+    # while email is failing, SMS stay on the device and are forwarded later
+    if ! mail_backoff; then
+      sh /etc/sms_email_forward.sh
+    fi
     LAST_SMS_CHECK=1
   fi
 
-  # check sending updates
-  updates="$SEND_UPDATES"
-  SEND_UPDATES=
+  # check sending updates (with backoff after failures)
+  NOW=$(date +%s)
+  if [[ $NOW -lt $MAIL_NEXT_TRY ]] || mail_backoff; then
+    updates=
+  else
+    updates="$SEND_UPDATES"
+    SEND_UPDATES=
+  fi
   OIFS="$IFS"
   IFS='|'
   BODY=
@@ -235,15 +276,22 @@ do
   if [[ $I -gt 0 ]]; then
     if [[ $I -eq 1 ]]; then
       if ! send_update "$BODY" "$BODY"; then
-        SEND_UPDATES="$updates"
+        # keep the messages queued meanwhile too
+        SEND_UPDATES="$updates$SEND_UPDATES"
+        mail_failed
+      else
+        mail_ok
       fi
     else
       if ! send_update "$LAST_MSG" "$BODY"; then
-        SEND_UPDATES="$updates"
+        SEND_UPDATES="$updates$SEND_UPDATES"
+        mail_failed
+      else
+        mail_ok
       fi
     fi
   fi
-  IFS="$OFS"
+  IFS="$OIFS"
 
   if [[ $IPTABLES -lt 3 ]]; then
     IPTABLES=$(($IPTABLES + 1))
